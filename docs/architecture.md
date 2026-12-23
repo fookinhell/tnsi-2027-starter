@@ -15,9 +15,9 @@ flowchart LR
   use_cases["Use cases<br/>2 modules"]
   ports["Ports<br/>4 modules"]
   domain["Domaine<br/>5 modules"]
-  adapters["Adaptateurs<br/>12 modules"]
+  adapters["Adaptateurs<br/>14 modules"]
   adapters -->|2| assembly
-  adapters -->|12| domain
+  adapters -->|14| domain
   assembly -->|1| adapters
   assembly -->|1| ports
   assembly -->|1| use_cases
@@ -26,7 +26,7 @@ flowchart LR
   ports -->|3| domain
   use_cases -->|4| domain
   use_cases -->|2| ports
-  adapters -.->|réalisent 5| ports
+  adapters -.->|réalisent 7| ports
 ```
 
 ## Le cœur de l'hexagone
@@ -60,9 +60,11 @@ flowchart LR
     m_adapters_adk_text_generator["adk_text_generator<br/>load_instruction, create_chat_agent, AdkTextGenerator"]
     m_adapters_agent_skills["agent_skills<br/>create_skill_toolset"]
     m_adapters_chroma_vector_store["chroma_vector_store<br/>ChromaVectorStore"]
+    m_adapters_cohere_embedding["cohere_embedding<br/>CohereEmbedding"]
     m_adapters_datagouv_fake_server["datagouv_fake_server<br/>create_server"]
     m_adapters_deterministic_embedding["deterministic_embedding<br/>DeterministicEmbedding"]
     m_adapters_fake_text_generator["fake_text_generator<br/>FakeTextGenerator"]
+    m_adapters_gemini_embedding["gemini_embedding<br/>GeminiEmbedding"]
     m_adapters_in_memory_graph_search["in_memory_graph_search<br/>InMemoryGraphSearch"]
     m_adapters_in_memory_vector_store["in_memory_vector_store<br/>InMemoryVectorStore"]
     m_adapters_neo4j_graph_loader["neo4j_graph_loader<br/>load_entities, load_relations, rebuild_graph, …"]
@@ -80,8 +82,10 @@ flowchart LR
   m_application_use_cases_run_agent --> m_domain_agent
   m_adapters_adk_text_generator -.-> m_application_ports_text_generator
   m_adapters_chroma_vector_store -.-> m_application_ports_vector_store
+  m_adapters_cohere_embedding -.-> m_application_ports_embedding
   m_adapters_deterministic_embedding -.-> m_application_ports_embedding
   m_adapters_fake_text_generator -.-> m_application_ports_text_generator
+  m_adapters_gemini_embedding -.-> m_application_ports_embedding
   m_adapters_in_memory_vector_store -.-> m_application_ports_vector_store
 ```
 
@@ -95,7 +99,7 @@ flowchart LR
 | Entrées (UI, API, scripts) | `entrypoints.pages.3_chat` | `get_app` |
 | Entrées (UI, API, scripts) | `entrypoints.pages.4_deroule` | — |
 | Entrées (UI, API, scripts) | `entrypoints.pages.5_corpus` | — |
-| Entrées (UI, API, scripts) | `entrypoints.pages.7_et_si` | — |
+| Entrées (UI, API, scripts) | `entrypoints.pages.8_et_si` | — |
 | Entrées (UI, API, scripts) | `entrypoints.streamlit_app` | `render_sidebar_greeting`, `main` |
 | Entrées (UI, API, scripts) | `entrypoints.use_case` | — |
 | Assemblage | `bootstrap` | `ApplicationContainer`, `build_text_generator`, `create_application` |
@@ -108,16 +112,18 @@ flowchart LR
 | Ports | `application.ports.vector_store` | `VectorStorePort` |
 | Domaine | `domain.agent` | `AgentStatus`, `AgentStep`, `AgentResult` |
 | Domaine | `domain.chat` | `ChatReply` |
-| Domaine | `domain.exceptions` | `DomainError`, `ValidationError`, `ConfigurationError`, `GenerationError`, `StorageError` |
+| Domaine | `domain.exceptions` | `DomainError`, `ValidationError`, `ConfigurationError`, `GenerationError`, `EmbeddingError`, `StorageError` |
 | Domaine | `domain.knowledge_graph` | `GraphRelation`, `GraphPath`, `GraphEntity` |
 | Domaine | `domain.retrieval` | `Document`, `Chunk`, `RetrievedChunk`, `RagSource`, `RagReply` |
 | Adaptateurs | `adapters.adk_models` | `LocalAdkModel`, `build_adk_model` |
 | Adaptateurs | `adapters.adk_text_generator` | `load_instruction`, `create_chat_agent`, `AdkTextGenerator` |
 | Adaptateurs | `adapters.agent_skills` | `create_skill_toolset` |
 | Adaptateurs | `adapters.chroma_vector_store` | `ChromaVectorStore` |
+| Adaptateurs | `adapters.cohere_embedding` | `CohereEmbedding` |
 | Adaptateurs | `adapters.datagouv_fake_server` | `create_server` |
 | Adaptateurs | `adapters.deterministic_embedding` | `DeterministicEmbedding` |
 | Adaptateurs | `adapters.fake_text_generator` | `FakeTextGenerator` |
+| Adaptateurs | `adapters.gemini_embedding` | `GeminiEmbedding` |
 | Adaptateurs | `adapters.in_memory_graph_search` | `InMemoryGraphSearch` |
 | Adaptateurs | `adapters.in_memory_vector_store` | `InMemoryVectorStore` |
 | Adaptateurs | `adapters.neo4j_graph_loader` | `load_entities`, `load_relations`, `rebuild_graph`, `default_paths` |

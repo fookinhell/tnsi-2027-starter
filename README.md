@@ -81,7 +81,7 @@ COHERE_MODEL=command-a-03-2025
 # COHERE_API_KEY=... à renseigner uniquement dans votre .env local
 ```
 
-Ou choisir `APP_LLM_PROVIDER=gemini`, `GEMINI_MODEL=gemini-2.5-flash` et renseigner `GOOGLE_API_KEY`. Ollama reste un secours facultatif (`ollama`, `OLLAMA_BASE_URL`, `OLLAMA_MODEL`). Les comptes, quotas et capacités de tool calling sont à vérifier avant la séance. Une clé manquante ou une panne affiche une erreur ; aucun repli automatique en simulation.
+Ou choisir `APP_LLM_PROVIDER=gemini`, `GEMINI_MODEL=gemini-2.5-flash` et renseigner `GOOGLE_API_KEY`. Ollama reste un secours facultatif (`ollama`, `OLLAMA_BASE_URL`, `OLLAMA_MODEL`). Les comptes, quotas et capacités de tool calling sont à vérifier avant la séance. Une clé manquante ou une panne affiche une erreur ; aucun repli automatique en simulation. En S2, le RAG utilise la même clé pour ses embeddings (`APP_EMBEDDING_PROVIDER=cohere` par défaut, ou `gemini`).
 
 ADK 2.14.0 est fixé dans `pyproject.toml` ; `uv.lock` fixe les dépendances transitives, dont LiteLLM pour Cohere/Ollama. L’installation est plus volumineuse que le socle Streamlit seul. Aucun SDK Chroma ou Neo4j n’est nécessaire au démarrage S1.
 
@@ -134,7 +134,7 @@ src/app/
     ├── streamlit_app.py   # Navigation multipage
     ├── use_case.py        # ★ À adapter : questions suggérées de votre domaine
     ├── ingest.py          # S2 : `uv run ingest` reconstruit l'index
-    └── pages/             # 1_projet, 2_guide_streamlit, 3_chat, 4_deroule, 5_corpus (S2), 7_et_si (S4, S6)
+    └── pages/             # 1_projet … 5_corpus (fournie, S2), 6_rag (S2), 7_agent (S3), 8_et_si (S4, S6)
 ```
 
 ---

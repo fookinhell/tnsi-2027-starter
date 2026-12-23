@@ -31,6 +31,14 @@ class GenerationError(DomainError):
         self.message = message
 
 
+class EmbeddingError(DomainError):
+    """Échec explicite d'un modèle d'embedding distant, sans bascule vers l'embedding de test."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+        self.message = message
+
+
 class StorageError(DomainError):
     """Erreur levée lors de l'accès ou la persistance des données."""
 

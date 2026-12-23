@@ -28,6 +28,8 @@ Le profil par défaut `fake` exécute ADK avec un modèle local simulé. Copier 
 | Cohere | `APP_LLM_PROVIDER=cohere`, `COHERE_API_KEY`, `COHERE_MODEL=command-a-03-2025` |
 | Gemini | `APP_LLM_PROVIDER=gemini`, `GOOGLE_API_KEY`, `GEMINI_MODEL=gemini-2.5-flash` |
 
+Le RAG utilise la même clé pour ses embeddings : Cohere par défaut (`APP_EMBEDDING_PROVIDER=cohere`, modèle `embed-multilingual-v3.0`), Gemini pour un groupe en profil Gemini (`APP_EMBEDDING_PROVIDER=gemini`, modèle `gemini-embedding-001`).
+
 Chaque groupe utilise sa propre clé, créée avant la séance. Une clé absente, un quota épuisé ou une panne produit une erreur explicite. Les valeurs réelles restent dans `.env`, jamais dans Git. Ollama reste facultatif.
 
 Pour observer le parcours fourni : `uv run adk web . --host 127.0.0.1 --port 8001`, puis choisir **adk_agent**. Cette interface est un outil de développement local ; le produit reste dans Streamlit. Ne pas détailler Agent/Runner/Session aujourd’hui.
@@ -39,7 +41,9 @@ Pour observer le parcours fourni : `uv run adk web . --host 127.0.0.1 --port 800
 | `domain/retrieval.py` | `Document`, `Chunk`, `RetrievedChunk`, `RagSource`, `RagReply` |
 | `application/ports/embedding.py` | `EmbeddingPort` : un vecteur par texte, avec le nom du modèle |
 | `application/ports/vector_store.py` | `VectorStorePort` : `upsert` par ID, `search` avec limite et seuil |
-| `adapters/deterministic_embedding.py` | Embedding lexical stable pour les tests ; ce n’est pas un modèle sémantique |
+| `adapters/cohere_embedding.py` | Embedding Cohere : un vrai modèle sémantique multilingue, un appel HTTP par lot de textes (défaut) |
+| `adapters/gemini_embedding.py` | Embedding Gemini : même contrat, via le SDK `google-genai` |
+| `adapters/deterministic_embedding.py` | Embedding de test, lexical et sans réseau : utilisé par les tests, pas par l’application |
 | `adapters/in_memory_vector_store.py` | Index mémoire idempotent, refuse un index construit avec un autre modèle |
 | `adapters/chroma_vector_store.py` | Même contrat avec Chroma persistant (extra `rag`), index par défaut |
 | `entrypoints/ingest.py` | Commande `uv run ingest` : vide l’index puis réindexe `data/sources/` (utilisable dès l’étape 5) |
@@ -56,7 +60,7 @@ Les tests `tests/test_rag_building_blocks.py` montrent comment les utiliser. Il 
 - Écrire `AskWithRag` : au plus trois passages au-dessus d’un seuil, citations dans le prompt. Les deux lignes d’abstention (refus **avant** tout appel au LLM) sont fournies.
 - Afficher la réponse, les sources et les extraits réellement récupérés dans l’UI.
 
-ADK orchestre la génération ; il ne fabrique ni les embeddings ni les preuves. L’embedding fake valide l’orchestration, pas la qualité sémantique. Un backend d’embedding réel se choisit et se mesure séparément.
+ADK orchestre la génération ; il ne fabrique ni les embeddings ni les preuves. Les embeddings viennent d’un modèle dédié (Cohere ou Gemini), distinct du LLM : il transforme chaque passage et chaque question en vecteur, et deux textes de même sens donnent des vecteurs proches.
 
 ## Corpus et validation
 
@@ -262,7 +266,9 @@ L’identifiant `document:version:position` rend l’ingestion idempotente : mê
 from pathlib import Path
 
 from app.adapters.chroma_vector_store import ChromaVectorStore
+from app.adapters.cohere_embedding import CohereEmbedding
 from app.adapters.deterministic_embedding import DeterministicEmbedding
+from app.adapters.gemini_embedding import GeminiEmbedding
 from app.adapters.in_memory_vector_store import InMemoryVectorStore
 from app.adapters.markdown_corpus import load_markdown_documents
 from app.application.ports.embedding import EmbeddingPort
@@ -296,8 +302,15 @@ def load_corpus() -> tuple[Path, list[Document]]:
     raise ConfigurationError("Aucun document dans data/sources/ ni dans le corpus de secours.")
 
 
-def build_embedding() -> EmbeddingPort:
-    return DeterministicEmbedding()                 # même modèle partout
+def build_embedding(provider: str | None = None) -> EmbeddingPort:
+    provider = provider or AppConfig.EMBEDDING_PROVIDER   # lu dans le .env
+    if provider == "cohere":
+        return CohereEmbedding(AppConfig.COHERE_API_KEY, AppConfig.COHERE_EMBEDDING_MODEL)
+    if provider == "gemini":
+        return GeminiEmbedding(AppConfig.GOOGLE_API_KEY, AppConfig.GEMINI_EMBEDDING_MODEL)
+    if provider == "fake":
+        return DeterministicEmbedding()             # tests et secours hors réseau
+    raise ConfigurationError(f"APP_EMBEDDING_PROVIDER inconnu : {provider!r}")
 
 
 def create_ingestion() -> IngestDocuments:
@@ -306,7 +319,7 @@ def create_ingestion() -> IngestDocuments:
 
 Chroma est l’index par défaut (extra `rag` installé) : il persiste dans `data/chroma/`, non versionné. `APP_VECTOR_STORE=memory` dans `.env` revient à l’index en mémoire, sans disque. Le use case ne change pas.
 
-> **Limite à connaître.** Chroma stocke les vecteurs et cherche les plus proches, mais c’est `build_embedding()` qui fabrique ces vecteurs. L’embedding fourni (`DeterministicEmbedding`) est **lexical** : deux textes sont proches s’ils partagent des mots, pas s’ils ont le même sens. Il suffit pour vérifier l’orchestration (découpage, identifiants, index, citations) et rend les tests reproductibles. Une question formulée avec des synonymes peut donc échouer. Brancher un vrai modèle d’embedding, c’est écrire un autre adaptateur d’`EmbeddingPort` et le choisir dans `build_embedding()` : rien d’autre ne change. C’est une amélioration possible en S6.
+> **Un vrai modèle d’embedding.** `build_embedding()` suit le même principe que `build_vector_store()` : une variable du `.env` choisit l’adaptateur, Cohere par défaut. Chroma range les vecteurs et cherche les plus proches ; c’est le modèle d’embedding qui décide ce que « proche » veut dire. Avec Cohere ou Gemini, une question formulée avec d’autres mots que le corpus retrouve quand même le bon passage. `uv run ingest` appelle donc l’API : sans clé, ou si le quota est épuisé, la commande s’arrête avec une erreur explicite, sans repli. Changer de modèle impose de relancer `uv run ingest` : des vecteurs Cohere et Gemini ne se comparent pas. Les tests, eux, utilisent `DeterministicEmbedding` : aucun appel réseau, résultat reproductible.
 
 #### Fin de l’étape 5 — Indexer tout le corpus
 
@@ -411,11 +424,12 @@ def create_rag() -> RagContainer:
     store = build_vector_store()                    # un seul index pour les deux
     return RagContainer(
         ingest_documents=IngestDocuments(embedding, store),
-        ask_with_rag=AskWithRag(embedding, store, build_text_generator()),
+        ask_with_rag=AskWithRag(embedding, store, build_text_generator(),
+                                min_score=AppConfig.RAG_MIN_SCORE),  # seuil du modèle
     )
 ```
 
-Les deux use cases partagent le même embedding et le même index : en mémoire, deux instances distinctes laisseraient la question chercher dans un index vide. Use cases et écran ne changent pas entre mémoire et Chroma.
+`AppConfig.RAG_MIN_SCORE` est le seuil d’abstention : chaque modèle d’embedding a sa propre échelle de scores, donc sa valeur de départ (0,35 pour Cohere, 0,65 pour Gemini). Il se calibre à la fin de l’étape 8. Les deux use cases partagent le même embedding et le même index : en mémoire, deux instances distinctes laisseraient la question chercher dans un index vide. Use cases et écran ne changent pas entre mémoire et Chroma.
 
 <details>
 <summary><strong>Le fichier <code>bootstrap.py</code> complet après l’étape 7</strong> (pour comparer ou rattraper)</summary>
@@ -428,7 +442,9 @@ from pathlib import Path
 
 from app.adapters.adk_text_generator import AdkTextGenerator
 from app.adapters.chroma_vector_store import ChromaVectorStore
+from app.adapters.cohere_embedding import CohereEmbedding
 from app.adapters.deterministic_embedding import DeterministicEmbedding
+from app.adapters.gemini_embedding import GeminiEmbedding
 from app.adapters.in_memory_vector_store import InMemoryVectorStore
 from app.adapters.markdown_corpus import load_markdown_documents
 from app.application.ports.embedding import EmbeddingPort
@@ -483,9 +499,16 @@ def load_corpus() -> tuple[Path, list[Document]]:
     raise ConfigurationError("Aucun document dans data/sources/ ni dans le corpus de secours.")
 
 
-def build_embedding() -> EmbeddingPort:
+def build_embedding(provider: str | None = None) -> EmbeddingPort:
     """Un seul modèle d'embedding : celui de l'index doit être celui des questions."""
-    return DeterministicEmbedding()
+    provider = provider or AppConfig.EMBEDDING_PROVIDER
+    if provider == "cohere":
+        return CohereEmbedding(AppConfig.COHERE_API_KEY, AppConfig.COHERE_EMBEDDING_MODEL)
+    if provider == "gemini":
+        return GeminiEmbedding(AppConfig.GOOGLE_API_KEY, AppConfig.GEMINI_EMBEDDING_MODEL)
+    if provider == "fake":
+        return DeterministicEmbedding()  # tests et secours hors réseau
+    raise ConfigurationError(f"APP_EMBEDDING_PROVIDER inconnu : {provider!r} (cohere, gemini ou fake).")
 
 
 def create_ingestion() -> IngestDocuments:
@@ -509,7 +532,7 @@ def create_rag() -> RagContainer:
     vector_store = build_vector_store()
     return RagContainer(
         ingest_documents=IngestDocuments(embedding, vector_store),
-        ask_with_rag=AskWithRag(embedding, vector_store, build_text_generator()),
+        ask_with_rag=AskWithRag(embedding, vector_store, build_text_generator(), min_score=AppConfig.RAG_MIN_SCORE),
     )
 ```
 
@@ -550,6 +573,16 @@ if question := st.chat_input("Posez une question sur votre corpus..."):
 ```
 
 Pour aller plus loin, comme la page de chat : garder l’historique dans `st.session_state`, ajouter les questions suggérées de `entrypoints/use_case.py` (`RAG_SUGGESTIONS`), une légende « Réponse simulée » ou « Modèle : … » et des erreurs affichées avec `st.error`. Les captures du deck montrent le résultat attendu (réponse avec sources, puis abstention).
+
+#### Fin de l’étape 8 — Calibrer le seuil d’abstention
+
+Le seuil de départ est une estimation : il se règle sur votre corpus avec le jeu de référence.
+
+1. Dans `.env`, mettre `APP_RAG_MIN_SCORE=0` et relancer Streamlit : aucune question n’est refusée, chaque source affiche son score.
+2. Poser les questions du jeu de référence : noter le score de la **meilleure** source pour les questions du corpus, puis pour la question hors corpus.
+3. Choisir un seuil entre les deux : au-dessus du score hors corpus, en dessous des scores utiles. L’écrire dans `.env` (`APP_RAG_MIN_SCORE=0.4`, par exemple), relancer et vérifier que la question hors corpus est refusée.
+
+Si les deux familles de scores se chevauchent, le corpus ou le découpage est en cause, pas le seuil : le noter dans le README.
 
 ### 5. Rejouer et documenter
 

@@ -83,7 +83,7 @@ Les chemins partent de la racine du starter. **Fourni** : fichier existant ; **�
 | 5 | Brancher le MCP data.gouv filtré | `adapters/agent_tools.py` | adaptateur | à compléter |
 | 6 | Lire la skill de l’agent | `adapters/skills/…/SKILL.md`, `adapters/agent_skills.py` | adaptateur | fourni, à lire |
 | 7 | Assembler au bootstrap | `prompts/assistant.md`, `bootstrap.py`, `adk_agent/agent.py` | bootstrap | à compléter |
-| 8 | Afficher et observer | `entrypoints/pages/6_agent.py`, ADK Web | entrée | à créer |
+| 8 | Afficher et observer | `entrypoints/pages/7_agent.py`, ADK Web | entrée | à créer |
 | 9 | Prouver les deux fins | `tests/test_adk_agent.py` | test | à créer |
 
 #### Étape 1 — Lire le contrat (fourni)
@@ -416,7 +416,7 @@ def build_agent_tools(datagouv_url: str | None = None) -> list:
     from app.adapters.agent_tools import create_corpus_tool, create_datagouv_toolset
 
     return [
-        create_corpus_tool(SearchCorpus(build_embedding(), build_vector_store())),
+        create_corpus_tool(SearchCorpus(build_embedding(), build_vector_store(), min_score=AppConfig.RAG_MIN_SCORE)),
         create_datagouv_toolset(datagouv_url or AppConfig.DATAGOUV_MCP_URL),
         create_skill_toolset(),
     ]
@@ -449,7 +449,7 @@ from app.bootstrap import build_research_agent
 root_agent = build_research_agent()
 ```
 
-#### Étape 8 — Afficher et observer (`src/app/entrypoints/pages/6_agent.py`)
+#### Étape 8 — Afficher et observer (`src/app/entrypoints/pages/7_agent.py`)
 
 En profil fake, la page rejoue un scénario (simulation signalée) ; en live, votre modèle décide et appelle le vrai data.gouv. **À adapter** : `QUESTION` et les scénarios.
 

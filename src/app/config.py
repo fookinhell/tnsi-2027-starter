@@ -8,6 +8,9 @@ from dotenv import load_dotenv
 # Charge les variables depuis un éventuel .env local
 load_dotenv()
 
+# Seuil d'abstention de départ par modèle d'embedding (score cosinus), à calibrer sur votre corpus.
+DEFAULT_MIN_SCORES = {"cohere": "0.35", "gemini": "0.65", "fake": "0.15"}
+
 
 class AppConfig:
     """Paramètres applicatifs résolus au démarrage."""
@@ -21,6 +24,14 @@ class AppConfig:
     GEMINI_MODEL: str = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
     OLLAMA_BASE_URL: str = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434")
     OLLAMA_MODEL: str = os.environ.get("OLLAMA_MODEL", "llama3")
+    # TP S2 : modèle d'embedding du RAG. Chaque modèle a sa propre échelle de scores :
+    # le seuil d'abstention part d'une valeur par modèle, à calibrer à l'étape 8 du RAG.
+    EMBEDDING_PROVIDER: str = os.environ.get("APP_EMBEDDING_PROVIDER", "cohere").strip().lower()
+    COHERE_EMBEDDING_MODEL: str = os.environ.get("COHERE_EMBEDDING_MODEL", "embed-multilingual-v3.0")
+    GEMINI_EMBEDDING_MODEL: str = os.environ.get("GEMINI_EMBEDDING_MODEL", "gemini-embedding-001")
+    RAG_MIN_SCORE: float = float(
+        os.environ.get("APP_RAG_MIN_SCORE", DEFAULT_MIN_SCORES.get(EMBEDDING_PROVIDER, "0.15"))
+    )
     VECTOR_STORE: str = os.environ.get("APP_VECTOR_STORE", "chroma").strip().lower()
     CHROMA_DIR: Path = Path(os.environ.get("APP_CHROMA_DIR", "./data/chroma"))
     GRAPH_STORE: str = os.environ.get("APP_GRAPH_STORE", "memory").strip().lower()

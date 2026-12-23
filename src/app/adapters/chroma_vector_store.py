@@ -3,6 +3,8 @@
 from app.domain.exceptions import ConfigurationError
 from app.domain.retrieval import Chunk, RetrievedChunk
 
+REINDEX_MESSAGE = "L'index Chroma a été construit avec un autre modèle d'embedding : relancez « uv run ingest »."
+
 
 class ChromaVectorStore:
     """Isole Chroma derrière le port de recherche vectorielle."""
@@ -22,6 +24,14 @@ class ChromaVectorStore:
         return self._client.get_or_create_collection(name=self._collection_name, metadata={"hnsw:space": "cosine"})
 
     def upsert(self, chunks: list[Chunk], embeddings: list[list[float]], embedding_model: str) -> None:
+        try:
+            self._upsert(chunks, embeddings, embedding_model)
+        except Exception as error:  # Chroma refuse des vecteurs d'une autre dimension
+            if "dimension" not in str(error).lower():
+                raise
+            raise ConfigurationError(REINDEX_MESSAGE) from error
+
+    def _upsert(self, chunks: list[Chunk], embeddings: list[list[float]], embedding_model: str) -> None:
         self._collection.upsert(
             ids=[chunk.id for chunk in chunks],
             embeddings=embeddings,
@@ -46,7 +56,12 @@ class ChromaVectorStore:
         min_score: float,
         embedding_model: str,
     ) -> list[RetrievedChunk]:
-        result = self._collection.query(query_embeddings=[query_embedding], n_results=limit)
+        try:
+            result = self._collection.query(query_embeddings=[query_embedding], n_results=limit)
+        except Exception as error:  # vecteur de question d'une autre dimension que l'index
+            if "dimension" not in str(error).lower():
+                raise
+            raise ConfigurationError(REINDEX_MESSAGE) from error
         chunks: list[RetrievedChunk] = []
         for chunk_id, text, metadata, distance in zip(
             result["ids"][0],
@@ -56,7 +71,7 @@ class ChromaVectorStore:
             strict=True,
         ):
             if metadata["embedding_model"] != embedding_model:
-                raise ConfigurationError("L'index Chroma doit être reconstruit avec le modèle configuré.")
+                raise ConfigurationError(REINDEX_MESSAGE)
             score = 1.0 - float(distance)
             if score >= min_score:
                 chunks.append(

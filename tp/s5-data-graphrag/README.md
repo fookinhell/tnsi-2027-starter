@@ -386,7 +386,7 @@ def build_agent_tools(datagouv_url: str | None = None) -> list:
     from app.adapters.agent_tools import create_corpus_tool, create_datagouv_toolset
 
     return [
-        create_corpus_tool(SearchCorpus(build_embedding(), build_vector_store())),
+        create_corpus_tool(SearchCorpus(build_embedding(), build_vector_store(), min_score=AppConfig.RAG_MIN_SCORE)),
         create_datagouv_toolset(datagouv_url or AppConfig.DATAGOUV_MCP_URL),
         create_skill_toolset(),
         # S5 : le graphe devient un tool de plus.
