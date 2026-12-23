@@ -146,10 +146,10 @@ Chaque étape crée ou complète **un** fichier. Le deck rappelle, pour chacune,
 | 3 | Écrire le test d’ingestion | `tests/test_ingestion.py` | test |
 | 4 | Découper et identifier | `application/use_cases/ingest_documents.py` | use case |
 | 5 | Vectoriser et indexer, choisir l’index | idem, puis `bootstrap.py` | use case, bootstrap |
-| + | Indexer tout, visualiser l’index | `uv run ingest`, page « Corpus et index » | écran (fourni) |
+| 5 bis | Indexer tout, voir les chunks dans l’index | `uv run ingest`, page « Corpus et index » | écran (fourni) |
 | 6 | Rechercher puis générer | `application/use_cases/ask_with_rag.py` | use case |
 | 7 | Assembler le RAG | `bootstrap.py` | bootstrap |
-| 8 | Afficher réponse et preuves | `entrypoints/pages/5_rag.py` | écran |
+| 8 | Afficher réponse et preuves | `entrypoints/pages/6_rag.py` | écran |
 
 En séance : étapes 1 à 5 (jalon 3), puis 6 à 8 (jalon 4). À terminer avant S3 si besoin.
 
@@ -252,7 +252,11 @@ L’identifiant `document:version:position` rend l’ingestion idempotente : mê
 
 #### Fin de l’étape 5 — Brancher l’ingestion au bootstrap (`src/app/bootstrap.py`)
 
-`AppConfig` lit déjà `APP_VECTOR_STORE` (`chroma` par défaut, `memory` pour les tests), `APP_CHROMA_DIR` et `APP_SOURCES_DIR`. Ajouter au bootstrap existant :
+> **Compléter, ne pas remplacer.** `bootstrap.py` contient déjà l’assemblage du chat : `ApplicationContainer`, `build_text_generator()` et `create_application()`, utilisés par la page de chat et par les tests. Ne supprimez rien : ajoutez les imports **en haut du fichier**, sous les imports existants, et les fonctions **en bas du fichier**. Un assistant de codage à qui l’on colle ce code a tendance à remplacer tout le fichier : relisez le diff.
+
+`AppConfig` lit déjà `APP_VECTOR_STORE` (`chroma` par défaut, `memory` pour les tests), `APP_CHROMA_DIR` et `APP_SOURCES_DIR`.
+
+**En haut du fichier**, sous les imports existants (`dataclass`, `AdkTextGenerator`, `TextGeneratorPort`, `ChatWithSimulation`) :
 
 ```python
 from pathlib import Path
@@ -267,7 +271,11 @@ from app.application.use_cases.ingest_documents import IngestDocuments
 from app.config import AppConfig
 from app.domain.exceptions import ConfigurationError
 from app.domain.retrieval import Document
+```
 
+**En bas du fichier**, après `create_application()` :
+
+```python
 FALLBACK_CORPUS = Path("tp/fixtures/music-library/corpus")
 
 
@@ -298,7 +306,9 @@ def create_ingestion() -> IngestDocuments:
 
 Chroma est l’index par défaut (extra `rag` installé) : il persiste dans `data/chroma/`, non versionné. `APP_VECTOR_STORE=memory` dans `.env` revient à l’index en mémoire, sans disque. Le use case ne change pas.
 
-#### Fin de l’étape 5 — Indexer tout le corpus et le visualiser
+> **Limite à connaître.** Chroma stocke les vecteurs et cherche les plus proches, mais c’est `build_embedding()` qui fabrique ces vecteurs. L’embedding fourni (`DeterministicEmbedding`) est **lexical** : deux textes sont proches s’ils partagent des mots, pas s’ils ont le même sens. Il suffit pour vérifier l’orchestration (découpage, identifiants, index, citations) et rend les tests reproductibles. Une question formulée avec des synonymes peut donc échouer. Brancher un vrai modèle d’embedding, c’est écrire un autre adaptateur d’`EmbeddingPort` et le choisir dans `build_embedding()` : rien d’autre ne change. C’est une amélioration possible en S6.
+
+#### Fin de l’étape 5 — Indexer tout le corpus
 
 ```bash
 uv run ingest
@@ -312,7 +322,27 @@ La commande vide l’index puis réindexe tous les documents de `data/sources/` 
    Index persistant : data/chroma/ · à visualiser dans la page « Corpus et index »
 ```
 
-Ouvrir ensuite la page **Corpus et index** : à gauche le nombre de documents sources, puis le nombre de passages indexés et l’index utilisé ; chaque document se déplie sur ses passages et leurs identifiants (`amina-sol:v1:2`). Un document « non indexé » ou un passage orphelin signale un index à reconstruire : bouton **Reconstruire l’index** ou `uv run ingest`. Relancer la commande doit redonner le même nombre de passages : aucun doublon.
+#### Étape 5 bis — Voir les chunks dans l’index (page « Corpus et index », fournie)
+
+Relancer Streamlit, puis ouvrir la page **🗂️ Corpus et index** du menu. Elle apparaît dès que `ingest_documents.py` existe et lit les passages **réellement rangés dans Chroma** :
+
+- à gauche, les documents déposés dans `data/sources/` (ou le corpus de secours) ;
+- à droite, le nombre de passages indexés et l’index utilisé (`chroma` ou `memory`) ;
+- chaque document se déplie sur ses chunks : identifiant (`amina-sol:v1:2` = document, version, position) et texte.
+
+![Page Corpus et index : documents sources, passages indexés et leurs identifiants](../assets/results/s2-corpus.png)
+
+Un document « non indexé » ou un passage orphelin signale un index à reconstruire : bouton **Reconstruire l’index** ou `uv run ingest`. Relancer la commande doit redonner le même nombre de passages : aucun doublon. Si la page affiche une erreur, vérifier que `load_corpus` et `build_vector_store` sont bien dans `bootstrap.py`, à côté de `create_application()`.
+
+#### Vérifier avant l’étape 6
+
+```bash
+uv run architecture      # met à jour docs/architecture.md : IngestDocuments, markdown_corpus
+uv run pytest
+uv run ruff check .
+```
+
+`uv run architecture` d’abord : chaque nouveau module rend le diagramme obsolète, et `tests/test_architecture.py` échoue tant qu’il n’est pas régénéré. Relire le diagramme : `IngestDocuments` est dans les use cases, `markdown_corpus` dans les adaptateurs. Si `tests/test_adk_chat.py` ou la page de chat échouent sur `create_application`, le bootstrap a été remplacé au lieu d’être complété.
 
 #### Étape 6 — Rechercher puis générer (`src/app/application/use_cases/ask_with_rag.py`)
 
@@ -359,12 +389,17 @@ class AskWithRag:
 
 #### Étape 7 — Assembler le RAG au bootstrap (`src/app/bootstrap.py`)
 
-`build_vector_store`, `load_corpus` et `build_embedding` existent depuis l’étape 5. Ajouter l’import de `AskWithRag`, le conteneur et sa fabrique :
+`build_vector_store`, `load_corpus` et `build_embedding` existent depuis l’étape 5 ; `dataclass` et `build_text_generator()` existent depuis le starter. Toujours **compléter** : `create_application()` reste, c’est le chat (avec historique) ; `create_rag()` s’ajoute, c’est le RAG (sans historique : chaque question est indépendante).
+
+**En haut du fichier**, avec les autres imports :
 
 ```python
 from app.application.use_cases.ask_with_rag import AskWithRag
+```
 
+**En bas du fichier** :
 
+```python
 @dataclass
 class RagContainer:
     ingest_documents: IngestDocuments
@@ -380,9 +415,115 @@ def create_rag() -> RagContainer:
     )
 ```
 
-Les deux use cases partagent le même index : en mémoire, deux instances distinctes laisseraient la question chercher dans un index vide. Use cases et écran ne changent pas entre mémoire et Chroma.
+Les deux use cases partagent le même embedding et le même index : en mémoire, deux instances distinctes laisseraient la question chercher dans un index vide. Use cases et écran ne changent pas entre mémoire et Chroma.
 
-#### Étape 8 — Afficher réponse et preuves (`src/app/entrypoints/pages/5_rag.py`)
+<details>
+<summary><strong>Le fichier <code>bootstrap.py</code> complet après l’étape 7</strong> (pour comparer ou rattraper)</summary>
+
+```python
+"""Bootstrap : assemblage et injection des dépendances."""
+
+from dataclasses import dataclass
+from pathlib import Path
+
+from app.adapters.adk_text_generator import AdkTextGenerator
+from app.adapters.chroma_vector_store import ChromaVectorStore
+from app.adapters.deterministic_embedding import DeterministicEmbedding
+from app.adapters.in_memory_vector_store import InMemoryVectorStore
+from app.adapters.markdown_corpus import load_markdown_documents
+from app.application.ports.embedding import EmbeddingPort
+from app.application.ports.text_generator import TextGeneratorPort
+from app.application.ports.vector_store import VectorStorePort
+from app.application.use_cases.ask_with_rag import AskWithRag
+from app.application.use_cases.chat_with_simulation import ChatWithSimulation
+from app.application.use_cases.ingest_documents import IngestDocuments
+from app.config import AppConfig
+from app.domain.exceptions import ConfigurationError
+from app.domain.retrieval import Document
+
+FALLBACK_CORPUS = Path("tp/fixtures/music-library/corpus")
+
+
+@dataclass
+class ApplicationContainer:
+    """Conteneur des use cases instanciés."""
+
+    chat_with_simulation: ChatWithSimulation
+
+
+@dataclass
+class RagContainer:
+    """Use cases du RAG, assemblés sur le même embedding et le même index."""
+
+    ingest_documents: IngestDocuments
+    ask_with_rag: AskWithRag
+
+
+def build_text_generator(provider: str | None = None, *, keep_history: bool = False) -> TextGeneratorPort:
+    """Même runtime ADK pour le mode local et les fournisseurs réels."""
+    return AdkTextGenerator(provider, keep_history=keep_history)
+
+
+def build_vector_store(kind: str | None = None) -> VectorStorePort:
+    """Même principe que APP_LLM_PROVIDER : une variable choisit l'adaptateur."""
+    kind = (kind or AppConfig.VECTOR_STORE).strip().lower()
+    if kind == "memory":
+        return InMemoryVectorStore()
+    if kind == "chroma":
+        return ChromaVectorStore(str(AppConfig.CHROMA_DIR))
+    raise ConfigurationError(f"APP_VECTOR_STORE inconnu : {kind!r} (memory ou chroma).")
+
+
+def load_corpus() -> tuple[Path, list[Document]]:
+    """Lit data/sources/ ; à défaut, le corpus de secours du starter."""
+    for directory in (AppConfig.SOURCES_DIR, FALLBACK_CORPUS):
+        documents = load_markdown_documents(directory) if directory.is_dir() else []
+        if documents:
+            return directory, documents
+    raise ConfigurationError("Aucun document dans data/sources/ ni dans le corpus de secours.")
+
+
+def build_embedding() -> EmbeddingPort:
+    """Un seul modèle d'embedding : celui de l'index doit être celui des questions."""
+    return DeterministicEmbedding()
+
+
+def create_ingestion() -> IngestDocuments:
+    """Ingestion seule (étape 5) : utilisée par `uv run ingest` et la page « Corpus et index »."""
+    return IngestDocuments(build_embedding(), build_vector_store())
+
+
+def create_application() -> ApplicationContainer:
+    """Fabrique et assemble les adaptateurs et use cases du Lot 0."""
+    # Le chat garde la conversation de la session Streamlit ; le RAG, non.
+    text_generator = build_text_generator(keep_history=True)
+
+    return ApplicationContainer(
+        chat_with_simulation=ChatWithSimulation(text_generator=text_generator),
+    )
+
+
+def create_rag() -> RagContainer:
+    """Assemble le RAG : un seul embedding partagé par l'ingestion et la recherche."""
+    embedding = build_embedding()
+    vector_store = build_vector_store()
+    return RagContainer(
+        ingest_documents=IngestDocuments(embedding, vector_store),
+        ask_with_rag=AskWithRag(embedding, vector_store, build_text_generator()),
+    )
+```
+
+</details>
+
+#### Vérifier avant l’étape 8
+
+```bash
+uv run architecture      # AskWithRag apparaît dans les use cases
+uv run pytest
+uv run ruff check .
+```
+
+#### Étape 8 — Afficher réponse et preuves (`src/app/entrypoints/pages/6_rag.py`)
 
 La page apparaît automatiquement dans le menu sous « Questions sourcées », avec la page fournie « Corpus et index ». Elle reprend les codes de la page de chat : `st.chat_input` pour la question, `st.chat_message` pour les bulles, puis un volet par source sous la réponse.
 
