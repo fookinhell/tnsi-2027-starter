@@ -10,22 +10,23 @@ Les dépendances vont vers le centre : le domaine n'importe rien.
 
 ```mermaid
 flowchart LR
-  entrypoints["Entrées (UI, API, scripts)<br/>9 modules"]
+  entrypoints["Entrées (UI, API, scripts)<br/>10 modules"]
   assembly["Assemblage<br/>2 modules"]
-  use_cases["Use cases<br/>2 modules"]
+  use_cases["Use cases<br/>4 modules"]
   ports["Ports<br/>4 modules"]
   domain["Domaine<br/>5 modules"]
-  adapters["Adaptateurs<br/>14 modules"]
+  adapters["Adaptateurs<br/>15 modules"]
   adapters -->|2| assembly
-  adapters -->|14| domain
-  assembly -->|1| adapters
-  assembly -->|1| ports
-  assembly -->|1| use_cases
-  entrypoints -->|6| assembly
+  adapters -->|15| domain
+  assembly -->|5| adapters
+  assembly -->|2| domain
+  assembly -->|3| ports
+  assembly -->|3| use_cases
+  entrypoints -->|7| assembly
   entrypoints -->|3| domain
   ports -->|3| domain
-  use_cases -->|4| domain
-  use_cases -->|2| ports
+  use_cases -->|6| domain
+  use_cases -->|7| ports
   adapters -.->|réalisent 7| ports
 ```
 
@@ -39,7 +40,9 @@ et ceux vers `domain.exceptions`.
 ```mermaid
 flowchart LR
   subgraph use_cases["Use cases"]
+    m_application_use_cases_ask_with_rag["ask_with_rag<br/>AskWithRag"]
     m_application_use_cases_chat_with_simulation["chat_with_simulation<br/>ChatWithSimulation"]
+    m_application_use_cases_ingest_documents["ingest_documents<br/>IngestDocuments"]
     m_application_use_cases_run_agent["run_agent<br/>RunAgent"]
   end
   subgraph ports["Ports"]
@@ -67,6 +70,7 @@ flowchart LR
     m_adapters_gemini_embedding["gemini_embedding<br/>GeminiEmbedding"]
     m_adapters_in_memory_graph_search["in_memory_graph_search<br/>InMemoryGraphSearch"]
     m_adapters_in_memory_vector_store["in_memory_vector_store<br/>InMemoryVectorStore"]
+    m_adapters_markdown_corpus["markdown_corpus<br/>load_markdown_documents"]
     m_adapters_neo4j_graph_loader["neo4j_graph_loader<br/>load_entities, load_relations, rebuild_graph, …"]
     m_adapters_scenario_model["scenario_model<br/>ScenarioModel"]
     m_adapters_sqlite_connection["sqlite_connection<br/>open_connection"]
@@ -76,8 +80,15 @@ flowchart LR
   m_application_ports_agent_runner --> m_domain_agent
   m_application_ports_text_generator --> m_domain_chat
   m_application_ports_vector_store --> m_domain_retrieval
+  m_application_use_cases_ask_with_rag --> m_application_ports_embedding
+  m_application_use_cases_ask_with_rag --> m_application_ports_text_generator
+  m_application_use_cases_ask_with_rag --> m_application_ports_vector_store
+  m_application_use_cases_ask_with_rag --> m_domain_retrieval
   m_application_use_cases_chat_with_simulation --> m_application_ports_text_generator
   m_application_use_cases_chat_with_simulation --> m_domain_chat
+  m_application_use_cases_ingest_documents --> m_application_ports_embedding
+  m_application_use_cases_ingest_documents --> m_application_ports_vector_store
+  m_application_use_cases_ingest_documents --> m_domain_retrieval
   m_application_use_cases_run_agent --> m_application_ports_agent_runner
   m_application_use_cases_run_agent --> m_domain_agent
   m_adapters_adk_text_generator -.-> m_application_ports_text_generator
@@ -98,13 +109,16 @@ flowchart LR
 | Entrées (UI, API, scripts) | `entrypoints.pages.2_guide_streamlit` | — |
 | Entrées (UI, API, scripts) | `entrypoints.pages.3_chat` | `get_app` |
 | Entrées (UI, API, scripts) | `entrypoints.pages.4_deroule` | — |
+| Entrées (UI, API, scripts) | `entrypoints.pages.5_chat_with_rag` | — |
 | Entrées (UI, API, scripts) | `entrypoints.pages.5_corpus` | — |
 | Entrées (UI, API, scripts) | `entrypoints.pages.8_et_si` | — |
 | Entrées (UI, API, scripts) | `entrypoints.streamlit_app` | `render_sidebar_greeting`, `main` |
 | Entrées (UI, API, scripts) | `entrypoints.use_case` | — |
-| Assemblage | `bootstrap` | `ApplicationContainer`, `build_text_generator`, `create_application` |
+| Assemblage | `bootstrap` | `build_vector_store`, `load_corpus`, `build_embedding`, `create_ingestion`, `build_text_generator`, `RagContainer`, `create_rag`, `ApplicationContainer`, `create_application` |
 | Assemblage | `config` | `AppConfig` |
+| Use cases | `application.use_cases.ask_with_rag` | `AskWithRag` |
 | Use cases | `application.use_cases.chat_with_simulation` | `ChatWithSimulation` |
+| Use cases | `application.use_cases.ingest_documents` | `IngestDocuments` |
 | Use cases | `application.use_cases.run_agent` | `RunAgent` |
 | Ports | `application.ports.agent_runner` | `AgentRunnerPort` |
 | Ports | `application.ports.embedding` | `EmbeddingPort` |
@@ -126,6 +140,7 @@ flowchart LR
 | Adaptateurs | `adapters.gemini_embedding` | `GeminiEmbedding` |
 | Adaptateurs | `adapters.in_memory_graph_search` | `InMemoryGraphSearch` |
 | Adaptateurs | `adapters.in_memory_vector_store` | `InMemoryVectorStore` |
+| Adaptateurs | `adapters.markdown_corpus` | `load_markdown_documents` |
 | Adaptateurs | `adapters.neo4j_graph_loader` | `load_entities`, `load_relations`, `rebuild_graph`, `default_paths` |
 | Adaptateurs | `adapters.scenario_model` | `ScenarioModel` |
 | Adaptateurs | `adapters.sqlite_connection` | `open_connection` |
